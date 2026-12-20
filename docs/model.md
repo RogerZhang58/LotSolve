@@ -24,6 +24,8 @@ There is no factor of one half in either penalty. The model score is not realize
 
 ## What a certificate means
 
+[Derivation, worked examples and references](theory.md) · [中文推导与参考论文](theory.zh-CN.md)
+
 For a checked feasible portfolio with score $J$ and a valid full-domain upper bound $G$, the unknown optimum $J^*$ satisfies
 
 $$

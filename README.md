@@ -1,6 +1,6 @@
 # LotSolve
 
-**Optimize shares, not just weights.** · [简体中文](README.zh-CN.md) · [Mathematical model](docs/model.md) · [API](docs/api.md)
+**Optimize shares, not just weights.** · [简体中文](README.zh-CN.md) · [Mathematical model](docs/model.md) · [Proof and references](docs/theory.md) · [API](docs/api.md)
 
 LotSolve is a C++20 library for long-only portfolio rebalancing, with an optional Python interface and JSON command-line tool. It chooses integer target holdings directly, accounting for lot sizes, locked shares, rounded fees, turnover and factor risk. You supply the forecasts and the trading rules. No external solver, market data service or brokerage connection is needed.
 

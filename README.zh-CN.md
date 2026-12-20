@@ -1,6 +1,6 @@
 # LotSolve
 
-**直接求目标股数，不必先求权重再取整。** · [English](README.md) · [数学模型](docs/model.md) · [接口说明](docs/api.md)
+**直接求目标股数，不必先求权重再取整。** · [English](README.md) · [数学模型](docs/model.md) · [最优性证明与论文](docs/theory.zh-CN.md) · [接口说明](docs/api.md)
 
 LotSolve 是一个只做多的整数持仓优化器。核心用 C++20 编写，可单独安装，也可通过 Python 或 JSON 命令行调用。你提供预期收益、风险数据和交易规则，它在整手、可卖数量、费用、换手与风险约束下求目标股数。不需要其他求解器、行情服务或券商账户。
 

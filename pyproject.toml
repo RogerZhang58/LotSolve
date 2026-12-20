@@ -26,6 +26,7 @@ sdist.include = [
     "/cpp/*.cpp", "/cpp/*.hpp", "/src/lotsolve.cpp",
     "/include/lotsolve/lotsolve.hpp",
     "/docs/api.md", "/docs/model.md",
+    "/docs/theory.md", "/docs/theory.zh-CN.md",
     "/examples/portfolio.cpp", "/examples/portfolio.json",
     "/python/lotsolve/__init__.py", "/python/lotsolve/__main__.py",
     "/python/lotsolve/cli.py",
