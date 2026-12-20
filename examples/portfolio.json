@@ -1,0 +1,11 @@
+{
+  "problem": {
+    "planning_notional": 20,
+    "assets": [
+      {"price": 2, "effective_alpha": 0.125, "max_net_buy": 10, "buy_increment": 5},
+      {"price": 2, "effective_alpha": 0.0625, "current_shares": 10,
+       "sellable_shares": 10, "sell_increment": 5}
+    ],
+    "fees": {"minimum_commission": "0.10"}
+  }
+}

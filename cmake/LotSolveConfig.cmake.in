@@ -1,0 +1,4 @@
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/LotSolveTargets.cmake")
+check_required_components(LotSolve)
