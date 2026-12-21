@@ -3,7 +3,9 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <charconv>
 #include <cmath>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <unordered_set>
@@ -33,7 +35,8 @@ T read(py::handle value, const std::string& field) {
         }
         const double number = PyFloat_AsDouble(value.ptr());
         if (PyErr_Occurred()) {
-            throw py::error_already_set();
+            PyErr_Clear();
+            throw std::overflow_error(field + " is out of numeric range");
         }
         if (!std::isfinite(number)) {
             throw py::value_error(field + " must be finite");
@@ -44,7 +47,44 @@ T read(py::handle value, const std::string& field) {
             throw py::type_error(field + " must be a string");
         }
     }
-    return py::cast<T>(value);
+    try {
+        return py::cast<T>(value);
+    } catch (const py::cast_error&) {
+        throw py::value_error(field + " could not be converted");
+    } catch (const py::error_already_set&) {
+        throw py::value_error(field + " could not be converted");
+    }
+}
+
+std::string canonical_money(double number) {
+    if (!std::isfinite(number)) {
+        throw py::value_error("money must be finite");
+    }
+    char buffer[128];
+    const auto result = std::to_chars(
+        buffer, buffer + sizeof(buffer), number, std::chars_format::general);
+    if (result.ec != std::errc{}) {
+        throw py::value_error("money could not be converted to canonical decimal");
+    }
+    return std::string(buffer, result.ptr);
+}
+
+double read_money(py::handle value, const std::string& field) {
+    double number;
+    try {
+        number = read<double>(value, field);
+    } catch (const std::overflow_error&) {
+        throw py::value_error(field + " is out of numeric range");
+    }
+    if (PyLong_Check(value.ptr())) {
+        const auto decimal = py::module_::import("decimal").attr("Decimal");
+        const auto original = decimal(value);
+        const auto canonical = decimal(canonical_money(number));
+        if (!original.equal(canonical)) {
+            throw py::value_error(field + " loses precision in canonical decimal");
+        }
+    }
+    return number;
 }
 
 template <typename T, typename Parse>
@@ -68,7 +108,20 @@ public:
         if (!PyDict_Check(value.ptr())) {
             throw py::type_error(path + " must be a dictionary");
         }
-        values_ = py::reinterpret_borrow<py::dict>(value);
+        // Traverse the original dictionary without invoking subclass methods.
+        Py_ssize_t position = 0;
+        PyObject* key;
+        PyObject* item;
+        while (PyDict_Next(value.ptr(), &position, &key, &item)) {
+            if (!PyUnicode_CheckExact(key)) {
+                throw py::type_error(path + " key must be a plain string");
+            }
+            const auto name = py::handle(key);
+            if (values_.contains(name)) {
+                throw py::value_error("duplicate field " + path);
+            }
+            values_[name] = py::handle(item);
+        }
     }
 
     template <typename T, typename Parse = decltype(&read<T>)>
@@ -86,7 +139,7 @@ public:
         for (const auto& [key, value] : values_) {
             const auto name = read<std::string>(key, path_ + " key");
             if (!known_.contains(name)) {
-                throw py::value_error("unknown field " + path_ + "." + name);
+                throw py::value_error("unknown field " + path_);
             }
         }
     }
@@ -132,7 +185,7 @@ Fees read_fees(py::handle value, const std::string& path) {
 Asset read_asset(py::handle value, const std::string& path) {
     Fields fields(value, path);
     Asset data;
-    fields.get("price", data.price, read<double>, true);
+    fields.get("price", data.price, read_money, true);
     READ_FIELD(name);
     READ_FIELD(effective_alpha);
     READ_FIELD(specific_variance);
@@ -157,7 +210,7 @@ Problem read_problem(py::handle value) {
     fields.get("assets", data.assets, [](py::handle list, const std::string& path) {
         return read_list<Asset>(list, path, read_asset);
     }, true);
-    fields.get("planning_notional", data.planning_notional, read<double>, true);
+    fields.get("planning_notional", data.planning_notional, read_money, true);
     fields.get("factor_covariance", data.factor_covariance, read_numbers);
     fields.get("variance_cap", data.variance_cap,
                [](py::handle cap, const std::string& path) -> std::optional<double> {
@@ -166,8 +219,8 @@ Problem read_problem(py::handle value) {
                });
     fields.get("fees", data.fees, read_fees);
     READ_FIELD(risk_penalty);
-    READ_FIELD(allowed_under);
-    READ_FIELD(allowed_over);
+    fields.get("allowed_under", data.allowed_under, read_money);
+    fields.get("allowed_over", data.allowed_over, read_money);
     READ_FIELD(turnover_penalty);
     fields.check_unknown();
     return data;
@@ -233,7 +286,26 @@ py::dict to_dict(const Result& result) {
 }  // namespace
 
 PYBIND11_MODULE(_native, module) {
-    module.def("solve", [](py::dict problem, py::dict options) {
+    module.def("_canonical_money", &canonical_money);
+    module.def("solve", [](py::args args, py::kwargs kwargs) {
+        if (args.size() > 2) {
+            throw py::type_error("solve accepts at most two positional arguments");
+        }
+        py::object problem;
+        py::object options;
+        if (args.size() > 0) problem = args[0];
+        if (args.size() > 1) options = args[1];
+        for (const auto& [key, value] : kwargs) {
+            if (!problem && PyUnicode_CompareWithASCIIString(key.ptr(), "problem") == 0) {
+                problem = py::reinterpret_borrow<py::object>(value);
+            } else if (!options && PyUnicode_CompareWithASCIIString(key.ptr(), "options") == 0) {
+                options = py::reinterpret_borrow<py::object>(value);
+            } else {
+                throw py::type_error("solve received an unexpected or repeated keyword");
+            }
+        }
+        if (!problem) throw py::type_error("solve requires problem");
+        if (!options) options = py::dict{};
         const auto native_problem = read_problem(problem);
         const auto native_options = read_options(options);
         Result result;
@@ -242,5 +314,5 @@ PYBIND11_MODULE(_native, module) {
             result = lotsolve::solve(native_problem, native_options);
         }
         return to_dict(result);
-    }, py::arg("problem").noconvert(), py::arg("options").noconvert() = py::dict{});
+    });
 }

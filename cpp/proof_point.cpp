@@ -62,10 +62,10 @@ cpp_rational binary64_to_rational(double value) {
 }
 
 void require_supported_model(const input::SolverInputV1& solver_input) {
-    if (solver_input.proof_model_id != "ashare-decimal-fp64-v1") {
+    if (solver_input.proof_model_id != "decimal-fp64-v1") {
         throw std::invalid_argument(
             "proof point evaluation requires proof_model_id "
-            "ashare-decimal-fp64-v1");
+            "decimal-fp64-v1");
     }
     const fees::FeeMode mode = solver_input.fee_mode;
     if (mode != fees::FeeMode::Exact &&
@@ -84,7 +84,7 @@ void require_supported_model(const input::SolverInputV1& solver_input) {
     }
 }
 
-cpp_rational leg_fee_cny(
+cpp_rational leg_fee(
     const input::SolverInputV1& solver_input,
     std::size_t asset_index,
     int side,
@@ -158,7 +158,7 @@ ExactState exact_state(
     }
 
     const cpp_rational notional =
-        decimal_to_rational(solver_input.planning_notional_cny_decimal);
+        decimal_to_rational(solver_input.planning_notional_decimal);
     const cpp_rational price =
         decimal_to_rational(solver_input.price_decimal[asset_index]);
     const cpp_rational shares(target_shares);
@@ -176,13 +176,13 @@ ExactState exact_state(
     cpp_rational model_fee(0);
     const std::int64_t prior = solver_input.qprior[asset_index];
     if (target_shares > prior) {
-        model_fee = leg_fee_cny(
+        model_fee = leg_fee(
             solver_input,
             asset_index,
             0,
             target_shares - prior);
     } else if (target_shares < prior) {
-        model_fee = leg_fee_cny(
+        model_fee = leg_fee(
             solver_input,
             asset_index,
             1,
@@ -204,7 +204,7 @@ ExactState exact_state(
 
     ExactState state;
     state.w = std::move(w);
-    state.model_fee_cny = std::move(model_fee);
+    state.model_fee = std::move(model_fee);
     state.turnover = std::move(turnover);
     state.h = std::move(h);
     state.a = std::move(a);
@@ -216,12 +216,12 @@ PointEvaluation evaluate_point(
     const std::vector<std::int64_t>& q) {
     require_supported_model(solver_input);
     // Legality precondition only; its floating outputs are never consumed.
-    (void)lotsolve::evaluate::evaluate(solver_input, q);
+    lotsolve::evaluate::validate_shares(solver_input, q);
 
     const std::size_t n = solver_input.n;
     const std::size_t k = solver_input.k;
     const cpp_rational notional =
-        decimal_to_rational(solver_input.planning_notional_cny_decimal);
+        decimal_to_rational(solver_input.planning_notional_decimal);
 
     PointEvaluation result;
     result.g.assign(k, cpp_rational(0));
@@ -241,7 +241,7 @@ PointEvaluation evaluate_point(
         const cpp_rational shares(cpp_int{q[index]});
         cpp_rational asset_market_value = price * shares;
         market_value += asset_market_value;
-        model_fee += state.model_fee_cny;
+        model_fee += state.model_fee;
         turnover += state.turnover;
         idiosyncratic += state.h;
         sum_a += state.a;
@@ -281,9 +281,9 @@ PointEvaluation evaluate_point(
         sum_a - lambda_risk * variance;
 
     const cpp_rational allowed_under =
-        decimal_to_rational(solver_input.allowed_under_cny_decimal);
+        decimal_to_rational(solver_input.allowed_under_decimal);
     const cpp_rational allowed_over =
-        decimal_to_rational(solver_input.allowed_over_cny_decimal);
+        decimal_to_rational(solver_input.allowed_over_decimal);
     const cpp_rational lower_budget = notional - allowed_under;
     const cpp_rational upper_budget = notional + allowed_over;
     const bool budget_ok =
@@ -296,8 +296,8 @@ PointEvaluation evaluate_point(
         cap_ok = variance <= cap;
     }
 
-    result.market_value_cny = std::move(market_value);
-    result.model_fee_cny = std::move(model_fee);
+    result.market_value = std::move(market_value);
+    result.model_fee = std::move(model_fee);
     result.turnover = std::move(turnover);
     result.variance = std::move(variance);
     result.objective_model = std::move(objective);

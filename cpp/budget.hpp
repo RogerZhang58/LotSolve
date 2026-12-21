@@ -7,7 +7,7 @@
 
 namespace lotsolve::budget {
 
-// Result of the P2 linear relaxation budget subproblem (plan sections 5.2/6.4).
+// Result of the linear relaxation budget subproblem.
 //
 // The input describes R nonempty CSR rows of states.  Row r owns flattened
 // global indices [offsets[r], offsets[r+1]); within a row, weights are strictly

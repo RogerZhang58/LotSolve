@@ -261,3 +261,151 @@ class LotSolveTests(unittest.TestCase):
                         self.assertNotEqual(failed.returncode, 0)
                         self.assertEqual(failed.stdout, "")
                         self.assertIn("duplicate JSON field", failed.stderr)
+
+    def test_release_candidate_private_arguments(self):
+        solve = self.solver()
+        problem = switch_problem()
+        marker = "synthetic_request_marker"
+        problem["assets"][0]["name"] = marker
+        for invoke in (
+            lambda: solve(problem, None),
+            lambda: solve([problem]),
+            lambda: solve(problem, {}, problem),
+            lambda: solve(problem, **{marker: problem}),
+        ):
+            with self.assertRaises(TypeError) as caught:
+                invoke()
+            self.assertNotIn(marker, str(caught.exception))
+        self.assertTrue(solve(problem=problem)["has_solution"])
+
+    def test_release_candidate_money_int(self):
+        solve = self.solver()
+        problem = {
+            "planning_notional": 9007199254740993,
+            "assets": [{"price": 9007199254740992, "current_shares": 1}],
+        }
+        with self.assertRaisesRegex(ValueError, "problem.planning_notional"):
+            solve(problem)
+        problem["planning_notional"] -= 1
+        self.assertTrue(solve(problem)["has_solution"])
+
+    def test_release_candidate_exact_point(self):
+        solve = self.solver()
+        problem = {
+            "planning_notional": 1,
+            "variance_cap": 0,
+            "assets": [{"price": 1, "current_shares": 1, "factor_loadings": [2, 2]}],
+            "factor_covariance": [1e308, -1e308, -1e308, 1e308],
+        }
+        result = solve(problem, {"iterations": 0})
+        self.assertEqual(result["shares"], [1])
+        self.assert_fraction(result, "exact_objective", "0", "1")
+
+        problem["factor_covariance"] = [0, 0, 0, 0]
+        problem["risk_penalty"] = 1e308
+        result = solve(problem)
+        self.assertEqual(result["shares"], [1])
+        self.assert_fraction(result, "exact_objective", "0", "1")
+
+    def test_release_candidate_cli_rejections(self):
+        command = [sys.executable, "-I", "-B", "-m", "lotsolve"]
+        marker = "synthetic_request_marker"
+        problem = switch_problem()
+        problem["assets"][0]["name"] = marker
+        valid = json.dumps({"problem": problem})
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / f"{marker}.json"
+            for payload in (
+                json.dumps({"problem": problem, "options": None}),
+                json.dumps({"problem": problem, "options": []}),
+                json.dumps({"problem": [problem]}),
+                json.dumps({"problem": problem, marker: 1}),
+                valid.replace('"name":', f'"{marker}": 1, "{marker}":'),
+                valid.replace('"name":', f'"{marker}":'),
+                valid.replace(
+                    '"planning_notional": 20', '"planning_notional": 20.000000000000001'
+                ),
+                valid.replace('"price": 2', '"price": 2.00000000000000001', 1),
+                valid.replace('"problem": {', '"problem": {"allowed_under": 1e-999,'),
+                valid.replace('"problem": {', '"problem": {"allowed_over": 1e999,'),
+            ):
+                path.write_text(payload, encoding="utf-8")
+                for args, stdin in ((command, payload), ([*command, str(path)], None)):
+                    with self.subTest(from_file=stdin is None, payload=payload):
+                        result = subprocess.run(args, input=stdin, text=True, capture_output=True)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertEqual(result.stdout, "")
+                        self.assertNotIn(marker, result.stderr)
+
+            control = valid.replace('"planning_notional": 20', '"planning_notional": 2e1')
+            control = control.replace('"price": 2', '"price": 2.00')
+            path.write_text(control, encoding="utf-8")
+            for args, stdin in ((command, control), ([*command, str(path)], None)):
+                result = subprocess.run(
+                    args, input=stdin, text=True, capture_output=True, check=True
+                )
+                self.assertTrue(json.loads(result.stdout)["has_solution"])
+
+            missing = subprocess.run(
+                [*command, str(path.with_suffix(".missing"))],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertEqual(missing.stdout, "")
+            self.assertNotIn(marker, missing.stderr)
+
+    def test_python_validation_r2_cli_money(self):
+        command = [sys.executable, "-IB", "-m", "lotsolve"]
+        request = json.dumps({"problem": switch_problem()})
+        for token in ("0e999999999999999999999", "-0.000e-999999999999999999999",
+                      "0.1", "1.10", "1e1"):
+            with self.subTest(token=token):
+                payload = request.replace('"problem": {', f'"problem": {{"allowed_under": {token},')
+                result = subprocess.run(command, input=payload, text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(json.loads(result.stdout)["has_solution"])
+
+        payload = request.replace(
+            '"problem": {', '"problem": {"allowed_under": 1e-999999999999999999999,'
+        )
+        result = subprocess.run(command, input=payload, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("problem.allowed_under loses precision", result.stderr)
+
+    def test_python_validation_r2_dict_access(self):
+        solve = self.solver()
+        marker = "synthetic_mapping_marker"
+        calls = []
+
+        def fail(*args):
+            calls.append(True)
+            raise ValueError(marker)
+
+        class CollidingKey:
+            def __hash__(self):
+                return hash("assets")
+
+            __eq__ = fail
+
+        class StringKey(str):
+            __hash__ = str.__hash__
+            __eq__ = fail
+
+        class DictSubclass(dict):
+            __contains__ = fail
+            __getitem__ = fail
+
+        for key in (CollidingKey(), StringKey("assets")):
+            with self.subTest(key_type=type(key)):
+                with self.assertRaises((TypeError, ValueError)) as caught:
+                    solve({key: [], "planning_notional": 1})
+                self.assertNotIn(marker, str(caught.exception))
+                self.assertEqual(calls, [])
+
+        problem = switch_problem()
+        problem["assets"][0] = DictSubclass(problem["assets"][0])
+        problem["fees"] = DictSubclass(problem["fees"])
+        result = solve(problem=DictSubclass(problem), options=DictSubclass(iterations=0))
+        self.assertTrue(result["has_solution"])
+        self.assertEqual(calls, [])

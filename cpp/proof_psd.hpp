@@ -6,7 +6,7 @@
 namespace lotsolve::proof {
 
 // Exact positive-semidefiniteness test for the prepared factor covariance
-// matrix F_used under proof model ashare-decimal-fp64-v1.
+// matrix F_used under proof model decimal-fp64-v1.
 //
 // Each entry is interpreted as the exact finite IEEE-754 binary64 value
 // (including subnormals and signed zero), not as a decimal literal, and is

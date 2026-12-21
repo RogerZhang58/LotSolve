@@ -1,5 +1,5 @@
 // Dedicated deterministic deadline/cancellation regression harness for
-// root_fast_v1.  It uses poll-count cancellation and an injectable test clock
+// root_fast.  It uses poll-count cancellation and an injectable test clock
 // (no sleeps) so positive-timeout behavior is independent of host speed.
 //
 #include "root_fast.cpp"
@@ -162,7 +162,6 @@ input::SolverInputV1 make_witness_input() {
     input.n = 1;
     input.k = 0;
     input.alpha_eff = {0.03};
-    input.alpha_omitted = {0};
     input.B.clear();
     input.F_used.clear();
     input.d_used = {0.01};
@@ -178,16 +177,18 @@ input::SolverInputV1 make_witness_input() {
     input.buy_allowed = {1};
     input.sell_allowed = {1};
     input.odd_lot_sell_allowed = {0};
-    input.planning_notional_cny = 100000.0;
-    input.allowed_under_cny = 60000.0;
-    input.allowed_over_cny = 0.0;
+    constexpr std::int64_t notional = 99999;
+    constexpr std::int64_t under = 60001;
+    input.planning_notional = notional;
+    input.allowed_under = under;
+    input.allowed_over = 0.0;
     input.lambda_risk = 1.0;
     input.eta_turnover = 0.0;
-    input.planning_notional_cny_decimal =
-        exact::Decimal{exact::cpp_int(100000), 0};
-    input.allowed_under_cny_decimal =
-        exact::Decimal{exact::cpp_int(60000), 0};
-    input.allowed_over_cny_decimal =
+    input.planning_notional_decimal =
+        exact::Decimal{exact::cpp_int(notional), 0};
+    input.allowed_under_decimal =
+        exact::Decimal{exact::cpp_int(under), 0};
+    input.allowed_over_decimal =
         exact::Decimal{exact::cpp_int(0), 0};
     input.has_hard_variance_cap = false;
     input.hard_variance_cap = 0.0;
@@ -446,8 +447,8 @@ void test_completed_witness_and_incumbent_survive_repair_deadline() {
         result.solution.has_value(),
         "previously admitted incumbent was discarded by repair deadline");
     require(
-        result.solution->q.size() == 1 &&
-            result.solution->q[0] == 1000,
+        result.solution->size() == 1 &&
+            (*result.solution)[0] == 1000,
         "warm feasible incumbent changed despite interrupted repair");
 }
 

@@ -12,6 +12,7 @@
 #include <cstring>
 #include <limits>
 #include <new>
+#include <numeric>
 #include <optional>
 #include <queue>
 #include <stdexcept>
@@ -31,6 +32,14 @@
 namespace lotsolve::root_fast {
 namespace {
 
+double risk_gradient(double lambda, double exposure) {
+    if (lambda <= std::numeric_limits<double>::max() / 2.0) {
+        return 2.0 * lambda * exposure;
+    }
+    return (lambda * exposure) * 2.0;
+}
+
+
 using Big = boost::multiprecision::cpp_int;
 using Rat = boost::multiprecision::cpp_rational;
 
@@ -44,12 +53,12 @@ constexpr std::size_t kPairAssessLimit = 512;
 double nonnegative_double(double value, const char* name) {
     if (!std::isfinite(value)) {
         throw std::overflow_error(
-            std::string("root_fast_v1 produced non-finite ") + name);
+            std::string("root_fast produced non-finite ") + name);
     }
     const double converted = value < 0.0 ? 0.0 : value;
     if (!std::isfinite(converted)) {
         throw std::overflow_error(
-            std::string("root_fast_v1 produced out-of-range ") + name);
+            std::string("root_fast produced out-of-range ") + name);
     }
     return converted;
 }
@@ -549,7 +558,7 @@ GridBuildResult build_fast_grid(
         return timeout_result();
     }
 
-    const double notional = solver_input.planning_notional_cny;
+    const double notional = solver_input.planning_notional;
     for (std::size_t row = 0; row < n; ++row) {
         if (deadline.expired()) {
             return timeout_result();
@@ -698,9 +707,9 @@ void fill_decimal_scalings(
     auto consider_exp = [&](const exact::Decimal& value) {
         min_exp = std::min(min_exp, value.exponent);
     };
-    consider_exp(solver_input.planning_notional_cny_decimal);
-    consider_exp(solver_input.allowed_under_cny_decimal);
-    consider_exp(solver_input.allowed_over_cny_decimal);
+    consider_exp(solver_input.planning_notional_decimal);
+    consider_exp(solver_input.allowed_under_decimal);
+    consider_exp(solver_input.allowed_over_decimal);
     consider_exp(solver_input.fee_model.unit);
     for (const exact::Decimal& price : solver_input.price_decimal) {
         consider_exp(price);
@@ -709,11 +718,11 @@ void fill_decimal_scalings(
     model.n = solver_input.n;
     model.k = solver_input.k;
     model.A = scaled_decimal(
-        solver_input.planning_notional_cny_decimal, min_exp);
+        solver_input.planning_notional_decimal, min_exp);
     const Big under = scaled_decimal(
-        solver_input.allowed_under_cny_decimal, min_exp);
+        solver_input.allowed_under_decimal, min_exp);
     const Big over = scaled_decimal(
-        solver_input.allowed_over_cny_decimal, min_exp);
+        solver_input.allowed_over_decimal, min_exp);
     model.L = model.A - under;
     model.U = model.A + over;
     model.unit_scaled =
@@ -1435,7 +1444,8 @@ class RootSearch {
                 q[row] = grid_.q_state[
                     static_cast<std::size_t>(incumbent_.idx[row])];
             }
-            result.solution = evaluate::evaluate(solver_input_, q);
+            evaluate::validate_shares(solver_input_, q);
+            result.solution = std::move(q);
             // The linear terms scale by A^2 D^4. The variance scales by
             // A^2 D^3, and lambda contributes the fourth factor of D.
             const Big denominator = model_.A * model_.A * model_.D4;
@@ -1742,7 +1752,7 @@ class RootSearch {
                     solver_input_.F_used[r * k + c];
                 const double backward =
                     solver_input_.F_used[c * k + r];
-                Fsym[r * k + c] = 0.5 * (forward + backward);
+                Fsym[r * k + c] = std::midpoint(forward, backward);
             }
         }
         for (std::size_t r = 0; r < k; ++r) {
@@ -1768,11 +1778,11 @@ class RootSearch {
 
     void run_fw(std::size_t max_iterations) {
         const double lambda = solver_input_.lambda_risk;
-        const double notional = solver_input_.planning_notional_cny;
+        const double notional = solver_input_.planning_notional;
         const double ell =
-            (notional - solver_input_.allowed_under_cny) / notional;
+            (notional - solver_input_.allowed_under) / notional;
         const double u =
-            (notional + solver_input_.allowed_over_cny) / notional;
+            (notional + solver_input_.allowed_over) / notional;
         if (!std::isfinite(ell) || !std::isfinite(u)) {
             throw std::overflow_error(
                 "root_fast budget bounds are non-finite");
@@ -1806,7 +1816,7 @@ class RootSearch {
                                static_cast<long double>(Fv[f]);
                     }
                     cost[row] =
-                        2.0 * lambda * static_cast<double>(dot);
+                        risk_gradient(lambda, static_cast<double>(dot));
                     if (!std::isfinite(cost[row])) {
                         throw std::overflow_error(
                             "root_fast FW risk price is non-finite");
@@ -1844,10 +1854,10 @@ class RootSearch {
                 const double dvFdv = dot_double(d_v, Fdv);
                 const double vFvs = dot_double(v, Fvs);
                 const double vFv = dot_double(v, Fv);
-                linear_gain = (Y_s_ - Y) - 2.0 * lambda * vFdv;
+                linear_gain = (Y_s_ - Y) - risk_gradient(lambda, vFdv);
                 curvature = lambda * dvFdv;
                 estimate =
-                    Y_s_ - 2.0 * lambda * vFvs + lambda * vFv;
+                    Y_s_ - risk_gradient(lambda, vFvs) + lambda * vFv;
             } else {
                 linear_gain = Y_s_ - Y;
                 curvature = 0.0;
@@ -2328,11 +2338,11 @@ class RootSearch {
         compute_general_candidate(
             exact_, incumbent_.idx, true, ws_, current_metrics);
         const double lambda = solver_input_.lambda_risk;
-        const double notional = solver_input_.planning_notional_cny;
+        const double notional = solver_input_.planning_notional;
         const double lower_budget =
-            notional - solver_input_.allowed_under_cny;
+            notional - solver_input_.allowed_under;
         const double upper_budget =
-            notional + solver_input_.allowed_over_cny;
+            notional + solver_input_.allowed_over;
         const double budget_margin =
             1e-7 * std::max(1.0, std::fabs(notional));
 
@@ -2352,7 +2362,7 @@ class RootSearch {
                 const double mu_minus =
                     best_price_ < 0.0 ? -best_price_ : 0.0;
                 row_cost[row] =
-                    2.0 * lambda * static_cast<double>(dot) +
+                    risk_gradient(lambda, static_cast<double>(dot)) +
                     mu_plus - mu_minus;
             }
         } else {
@@ -2538,7 +2548,7 @@ class RootSearch {
                             const double backward =
                                 solver_input_.F_used[c * k + r];
                             const double fsym =
-                                0.5 * (forward + backward);
+                                std::midpoint(forward, backward);
                             sum += static_cast<long double>(fsym) *
                                    static_cast<long double>(dg[c]);
                         }
@@ -2568,7 +2578,7 @@ class RootSearch {
                         }())
                             : 0.0;
                 const double gain =
-                    dy - 2.0 * lambda * cross1 - lambda * quad;
+                    dy - risk_gradient(lambda, cross1) - lambda * quad;
                 if (!std::isfinite(gain)) {
                     continue;
                 }
@@ -2644,7 +2654,7 @@ class RootSearch {
                     }
                     const double pair_gain =
                         alts[a].gain + alts[b].gain -
-                        2.0 * lambda * static_cast<double>(cross);
+                        risk_gradient(lambda, static_cast<double>(cross));
                     if (!std::isfinite(pair_gain) ||
                         pair_gain <= 1e-16) {
                         continue;

@@ -13,6 +13,7 @@ namespace lotsolve::root_cert::strict {
 // All N values are arbitrary precision signed integers with the same score
 // denominator as compute_point. Amounts use scaled.A's decimal unit.
 struct Stats {
+    bool timed_out = false;
     std::uint64_t priced = 0, active = 0, nodes = 0;
     const char* method = "root";
     std::vector<std::int64_t> better_q;
@@ -1227,9 +1228,13 @@ void large_residual_search(const Scale& s, const Q& q, const Plans& plans,
 template<class N, class Scale, class Q, class Rows, class Fee, class Stop>
 bool certify(const Scale& s, const Q& q, const Rows& plans, const N& constant,
              const std::vector<N>& lin, const std::vector<N>& quad, const N& J,
-             Fee fee, Stop expired, N& raw, N& upper, Stats& stats,
+             Fee fee, Stop stop, N& raw, N& upper, Stats& stats,
              std::uint64_t node_limit=65536, bool improve=false) {
     stats = {};
+    auto expired = [&]() {
+        if (stop()) stats.timed_out = true;
+        return stats.timed_out;
+    };
     const std::size_t n=plans.size(), k=s.VI.size();
     if (!n || q.size()!=n || lin.size()!=n || quad.size()!=n ||
         s.price.size()!=n || s.BI.size()!=n*k || s.FI.size()!=k*k ||

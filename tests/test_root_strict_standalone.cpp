@@ -1309,7 +1309,7 @@ void test_large_narrow_deferred_lift() {
         };
         bool done=st::certify(s,q,plans,N(0),lin,quad,J,fee,
             stop,raw,upper,stats,65536,true);
-        check(done && !expired && raw==rawExpected);
+        check(done && !expired && !stats.timed_out && raw==rawExpected);
         check(upper==optScore && std::string(stats.method)=="residual");
         check(!stats.better_q.empty());
         check(evaluateQ(stats.better_q)==optScore);
@@ -1335,7 +1335,7 @@ void test_large_narrow_deferred_lift() {
         bool done=st::certify(s,q,plans,N(0),lin,quad,J,fee,
             stop,raw,upper,stats,65536,true);
         check(done && raw==rawExpected);
-        check(expired && calls>0);
+        check(expired && stats.timed_out && calls>0);
         check(stats.nodes>=1 && stats.nodes<=65536);
         check(stats.priced>=1800 && stats.priced<=2300);
         check(std::string(stats.method)!="residual");
@@ -1686,7 +1686,7 @@ int main() {
         N J(-4);
         bool done=st::certify(s,q,plans,N(0),lin,quad,J,no_fee,
             []{return false;},raw,upper,stats,100000,true);
-        check(done && raw==0 && upper==0);
+        check(done && !stats.timed_out && raw==0 && upper==0);
         check(std::string(stats.method)=="root" && stats.better_q.empty());
         check(stats.nodes<=65536);
         check(stats.nodes==65536);
@@ -1773,7 +1773,7 @@ int main() {
         const int n=3537;
         std::vector<int> keys(n);
         for(int i=0;i<n;++i) keys[i]=i;
-        std::mt19937 key_rng(20261220);
+        std::mt19937 key_rng(73129);
         std::shuffle(keys.begin(),keys.end(),key_rng);
         std::vector<SortRecord> records;
         records.reserve(n);

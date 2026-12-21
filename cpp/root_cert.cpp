@@ -607,9 +607,9 @@ bool build_scaled_inputs(
             saw_nonzero_decimal = true;
         }
     };
-    consider_decimal(solver_input.planning_notional_cny_decimal);
-    consider_decimal(solver_input.allowed_under_cny_decimal);
-    consider_decimal(solver_input.allowed_over_cny_decimal);
+    consider_decimal(solver_input.planning_notional_decimal);
+    consider_decimal(solver_input.allowed_under_decimal);
+    consider_decimal(solver_input.allowed_over_decimal);
     consider_decimal(solver_input.fee_model.unit);
     for (const Decimal& price : solver_input.price_decimal) {
         consider_decimal(price);
@@ -621,15 +621,15 @@ bool build_scaled_inputs(
 
     std::map<int, cpp_int> pow10_cache;
     scaled.A = scale_decimal(
-        solver_input.planning_notional_cny_decimal,
+        solver_input.planning_notional_decimal,
         scaled.money_exponent,
         pow10_cache);
     const cpp_int allowed_under = scale_decimal(
-        solver_input.allowed_under_cny_decimal,
+        solver_input.allowed_under_decimal,
         scaled.money_exponent,
         pow10_cache);
     const cpp_int allowed_over = scale_decimal(
-        solver_input.allowed_over_cny_decimal,
+        solver_input.allowed_over_decimal,
         scaled.money_exponent,
         pow10_cache);
     if (scaled.A <= 0) {
@@ -739,7 +739,7 @@ bool build_scaled_inputs(
     return true;
 }
 
-// Exact point objective in the common A^2 D^4 scale.  Uses evaluate::evaluate
+// Exact point objective in the common A^2 D^4 scale.  Uses evaluate::validate_shares
 // solely as the strict share-legality precondition, then integer arithmetic.
 bool compute_point(
     const input::SolverInputV1& solver_input,
@@ -752,7 +752,7 @@ bool compute_point(
     if (deadline.expired()) {
         return false;
     }
-    (void)lotsolve::evaluate::evaluate(solver_input, request.q);
+    lotsolve::evaluate::validate_shares(solver_input, request.q);
     if (deadline.expired()) {
         return false;
     }
@@ -982,14 +982,15 @@ bool compute_bound(
                                side, quantity, fast_leg_for(fee_context, row, side));
         };
         auto stop = [&]() { return deadline.expired(); };
-        if (!strict::certify(scaled, request.q, plans, c0, lin, quad,
-                             cert.objective_num, fee, stop, cert.raw_upper_num,
-                             upper_num, cert.stats, 65536, !scaled.has_cap)) {
-            timed_out = true;
-            return false;
+        const bool complete = strict::certify(
+            scaled, request.q, plans, c0, lin, quad, cert.objective_num,
+            fee, stop, cert.raw_upper_num, upper_num, cert.stats, 65536,
+            !scaled.has_cap);
+        timed_out = cert.stats.timed_out;
+        if (complete) {
+            states = total_states;
         }
-        states = total_states;
-        return true;
+        return complete;
     }
 
     cpp_int sum_row_max = 0;
@@ -1137,6 +1138,7 @@ CertifyResult certify_root(
     const Clock::time_point overall_start = request.start;
     const auto finish_elapsed = [&]() {
         result.elapsed_seconds = seconds_since(overall_start);
+        result.timed_out |= result.elapsed_seconds >= request.time_limit_seconds;
     };
 
     if (solver_input.fee_mode != fees::FeeMode::Exact ||
@@ -1267,6 +1269,7 @@ CertifyResult certify_root(
                 const bool complete_point = compute_point(
                     solver_input, other, scaled, fee_context, deadline, ok, checked);
                 if (!complete_point) {
+                    result.timed_out = true;
                     result.stats.better_q.clear();
                 } else {
                     if (!ok || checked <= result.objective_num || checked > upper_num ||

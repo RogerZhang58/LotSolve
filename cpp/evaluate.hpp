@@ -23,22 +23,26 @@ struct EvaluationResult {
     double systematic_variance = 0.0;
     double idiosyncratic_variance = 0.0;
     double risk_variance = 0.0;
-    double model_fee_total_cny = 0.0;
-    double actual_fee_total_cny = 0.0;
-    double gross_buy_notional_cny = 0.0;
-    double gross_sell_notional_cny = 0.0;
-    double gross_traded_notional_cny = 0.0;
+    double model_fee_total = 0.0;
+    double actual_fee_total = 0.0;
+    double gross_buy_notional = 0.0;
+    double gross_sell_notional = 0.0;
+    double gross_traded_notional = 0.0;
     double turnover = 0.0;
-    double net_cash_required_cny = 0.0;
-    double market_value_cny = 0.0;
+    double net_cash_required = 0.0;
+    double market_value = 0.0;
     double objective_model = 0.0;
     double objective_exact_fees = 0.0;
     double native_objective = 0.0;
 
     bool has_exact_units = false;
     std::vector<exact::cpp_int> exact_fee_units;  // N * 2 * 4
-    std::vector<double> actual_fee_breakdown_cny;  // N * 2 * 4
+    std::vector<double> actual_fee_breakdown;  // N * 2 * 4
 };
+
+void validate_shares(
+    const input::SolverInputV1& solver_input,
+    const std::vector<std::int64_t>& target_q);
 
 EvaluationResult evaluate(
     const input::SolverInputV1& solver_input,

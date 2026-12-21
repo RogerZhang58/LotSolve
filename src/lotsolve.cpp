@@ -34,16 +34,16 @@ const char* rounding_name(Rounding rounding) {
 input::SolverInputV1 prepare(const Problem& problem) {
     input::RawSolverInputV1 raw;
     raw.schema_version = 1;
-    raw.proof_model_id = "ashare-decimal-fp64-v1";
+    raw.proof_model_id = "decimal-fp64-v1";
     raw.factor_count = problem.assets.front().factor_loadings.size();
     raw.F_used = problem.factor_covariance;
-    raw.planning_notional_cny = problem.planning_notional;
-    raw.allowed_under_cny = problem.allowed_under;
-    raw.allowed_over_cny = problem.allowed_over;
-    raw.planning_notional_cny_decimal =
+    raw.planning_notional = problem.planning_notional;
+    raw.allowed_under = problem.allowed_under;
+    raw.allowed_over = problem.allowed_over;
+    raw.planning_notional_decimal =
         decimal_text(problem.planning_notional, "planning_notional");
-    raw.allowed_under_cny_decimal = decimal_text(problem.allowed_under, "allowed_under");
-    raw.allowed_over_cny_decimal = decimal_text(problem.allowed_over, "allowed_over");
+    raw.allowed_under_decimal = decimal_text(problem.allowed_under, "allowed_under");
+    raw.allowed_over_decimal = decimal_text(problem.allowed_over, "allowed_over");
     raw.lambda_risk = problem.risk_penalty;
     raw.eta_turnover = problem.turnover_penalty;
     raw.has_hard_variance_cap = problem.variance_cap.has_value();
@@ -61,7 +61,6 @@ input::SolverInputV1 prepare(const Problem& problem) {
         }
         raw.B.insert(raw.B.end(), asset.factor_loadings.begin(), asset.factor_loadings.end());
         raw.alpha_eff.push_back(asset.effective_alpha);
-        raw.alpha_omitted.push_back(false);
         raw.d_used.push_back(asset.specific_variance);
         raw.price.push_back(asset.price);
         raw.price_decimal.push_back(decimal_text(asset.price, "price"));
@@ -153,7 +152,7 @@ Result solve(const Problem& problem, const Options& options) {
     root_cert::CertifyRequest request;
     request.has_q = search.solution.has_value();
     if (request.has_q) {
-        request.q = std::move(search.solution->q);
+        request.q = std::move(*search.solution);
     }
     request.has_witness = search.has_tangent;
     request.tangent_v = std::move(search.tangent_v);
@@ -197,11 +196,11 @@ Result solve(const Problem& problem, const Options& options) {
             result.promoted = true;
         }
         result.has_solution = true;
-        result.market_value = point.market_value_cny.convert_to<double>();
-        result.fee = point.model_fee_cny.convert_to<double>();
+        result.market_value = point.market_value.convert_to<double>();
+        result.fee = point.model_fee.convert_to<double>();
         result.objective = point.objective_model.convert_to<double>();
-        result.exact_market_value = fraction(point.market_value_cny);
-        result.exact_fee = fraction(point.model_fee_cny);
+        result.exact_market_value = fraction(point.market_value);
+        result.exact_fee = fraction(point.model_fee);
         result.exact_objective = fraction(point.objective_model);
         if (upper) {
             const cpp_rational gap = *upper - point.objective_model;

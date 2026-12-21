@@ -22,6 +22,16 @@ For example, a minimal JSON request is:
 
 Use finite numbers, integer share counts, actual booleans for flags and **strings** for fee amounts and rates. Unknown keys and duplicate JSON keys are errors. An invalid request is distinct from a valid solve without a portfolio. The CLI reports input errors on standard error with a nonzero exit status. A successful process exit only means the call completed: inspect the result flags.
 
+Money fields (`planning_notional`, `allowed_under`, `allowed_over` and asset
+`price`) use the shortest decimal that round-trips to their native binary64
+value. Python integer inputs and JSON numeric tokens must equal that decimal
+in value. For example, JSON `0.1`, `1.10` and `1e1` are accepted by this check.
+`9007199254740993`, `10.0000000000000001` and a nonzero amount that underflows
+to zero are rejected when conversion changes their value. Monetary strings
+and booleans are invalid. Python floats are already binary64, so their
+canonical decimal is used directly and precision lost before the call cannot
+be recovered. Risk, alpha and penalty fields continue to use binary64.
+
 ## Problem
 
 `assets` is a nonempty ordered list. `planning_notional` is a positive amount in the same currency as prices and fees. No default currency or exchange is assumed.

@@ -32,7 +32,7 @@ double mixture_weight(
 }  // namespace
 
 int main() {
-    std::mt19937_64 rng(20261220ULL);
+    std::mt19937_64 rng(73129ULL);
     std::uniform_real_distribution<double> unit(0.0, 1.0);
     const int cases = 300;
     for (int trial = 0; trial < cases; ++trial) {

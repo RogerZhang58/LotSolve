@@ -97,7 +97,7 @@ SolverInputV1 build_solver_input(const RawSolverInputV1& raw) {
     if (raw.schema_version != 1) {
         throw std::invalid_argument("unsupported SolverInputV1 schema_version");
     }
-    if (raw.proof_model_id != "ashare-decimal-fp64-v1") {
+    if (raw.proof_model_id != "decimal-fp64-v1") {
         throw std::invalid_argument("unsupported proof_model_id");
     }
 
@@ -111,7 +111,6 @@ SolverInputV1 build_solver_input(const RawSolverInputV1& raw) {
     }
 
     require_same_length(raw.alpha_eff.size(), n, "alpha_eff");
-    require_same_length(raw.alpha_omitted.size(), n, "alpha_omitted");
     require_same_length(raw.B.size(), n * k, "B");
     if (k != 0 && k > std::numeric_limits<std::size_t>::max() / k) {
         throw std::overflow_error("factor axis size overflows size_t");
@@ -139,7 +138,6 @@ SolverInputV1 build_solver_input(const RawSolverInputV1& raw) {
     input.k = k;
 
     input.alpha_eff = raw.alpha_eff;
-    input.alpha_omitted = raw.alpha_omitted;
     input.B = raw.B;
     input.F_used = raw.F_used;
     input.d_used = raw.d_used;
@@ -225,21 +223,6 @@ SolverInputV1 build_solver_input(const RawSolverInputV1& raw) {
         }
     }
 
-    for (std::size_t index = 0; index < n; ++index) {
-        require_flag(input.alpha_omitted[index], "alpha_omitted");
-        if (input.alpha_omitted[index] != 0) {
-            if (input.buy_allowed[index] != 0 ||
-                input.sell_allowed[index] != 0) {
-                throw std::invalid_argument(
-                    "alpha_omitted may only mark a strictly frozen asset");
-            }
-            if (input.alpha_eff[index] != 0.0) {
-                throw std::invalid_argument(
-                    "alpha_eff must be zero where alpha_omitted is set");
-            }
-        }
-    }
-
     input.price_decimal.reserve(n);
     for (std::size_t index = 0; index < n; ++index) {
         Decimal parsed;
@@ -253,28 +236,28 @@ SolverInputV1 build_solver_input(const RawSolverInputV1& raw) {
     }
 
     validate_money_decimal(
-        raw.planning_notional_cny,
-        raw.planning_notional_cny_decimal,
+        raw.planning_notional,
+        raw.planning_notional_decimal,
         true,
-        "planning_notional_cny",
-        input.planning_notional_cny_decimal);
-    input.planning_notional_cny = raw.planning_notional_cny;
+        "planning_notional",
+        input.planning_notional_decimal);
+    input.planning_notional = raw.planning_notional;
 
     validate_money_decimal(
-        raw.allowed_under_cny,
-        raw.allowed_under_cny_decimal,
+        raw.allowed_under,
+        raw.allowed_under_decimal,
         false,
-        "allowed_under_cny",
-        input.allowed_under_cny_decimal);
-    input.allowed_under_cny = raw.allowed_under_cny;
+        "allowed_under",
+        input.allowed_under_decimal);
+    input.allowed_under = raw.allowed_under;
 
     validate_money_decimal(
-        raw.allowed_over_cny,
-        raw.allowed_over_cny_decimal,
+        raw.allowed_over,
+        raw.allowed_over_decimal,
         false,
-        "allowed_over_cny",
-        input.allowed_over_cny_decimal);
-    input.allowed_over_cny = raw.allowed_over_cny;
+        "allowed_over",
+        input.allowed_over_decimal);
+    input.allowed_over = raw.allowed_over;
 
     require_finite(raw.lambda_risk, "lambda_risk");
     if (raw.lambda_risk < 0.0) {
@@ -309,11 +292,11 @@ SolverInputV1 build_solver_input(const RawSolverInputV1& raw) {
     fees::FeeSpecV1 fee_spec;
     fee_spec.aggregation = raw.fee_spec.aggregation;
     fee_spec.rounding_mode = raw.fee_spec.rounding_mode;
-    fee_spec.rounding_unit_cny = exact::parse_decimal(
-        raw.fee_spec.rounding_unit_cny, "fee_spec.rounding_unit_cny");
-    fee_spec.minimum_commission_cny = exact::parse_decimal(
-        raw.fee_spec.minimum_commission_cny,
-        "fee_spec.minimum_commission_cny");
+    fee_spec.rounding_unit = exact::parse_decimal(
+        raw.fee_spec.rounding_unit, "fee_spec.rounding_unit");
+    fee_spec.minimum_commission = exact::parse_decimal(
+        raw.fee_spec.minimum_commission,
+        "fee_spec.minimum_commission");
     fee_spec.commission_rate = exact::parse_decimal(
         raw.fee_spec.commission_rate, "fee_spec.commission_rate");
     fee_spec.sell_tax_rate =

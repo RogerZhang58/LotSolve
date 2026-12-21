@@ -15,8 +15,8 @@ enum class FeeMode { Exact, ConservativeUpperBound };
 struct FeeSpecV1 {
     std::string aggregation;
     std::string rounding_mode;
-    exact::Decimal rounding_unit_cny;
-    exact::Decimal minimum_commission_cny;
+    exact::Decimal rounding_unit;
+    exact::Decimal minimum_commission;
     exact::Decimal commission_rate;
     exact::Decimal sell_tax_rate;
     exact::Decimal buy_other_rate;
@@ -34,7 +34,7 @@ struct FeeModel {
     exact::Decimal minimum_commission;
 
     struct Security {
-        // Rate * exact price per share in decimal CNY for each side/component.
+        // Rate * exact price per share in decimal monetary units for each side/component.
         // Component order: commission, tax, other, slippage.
         // Side order: buy, sell.
         exact::Decimal rate_price[2][4];
@@ -50,7 +50,7 @@ struct FeeModel {
 struct FeeEvaluation {
     bool has_units = false;
     std::vector<exact::cpp_int> exact_units;  // N * 2 * 4, row-major
-    std::vector<double> actual_components;  // N * 2 * 4, CNY
+    std::vector<double> actual_components;  // N * 2 * 4, monetary units
     double actual_total = 0.0;
     double model_total = 0.0;
 };
@@ -59,8 +59,8 @@ struct FeeEvaluation {
 // state tables.  ``side`` is 0 for buy and 1 for sell.  Non-positive share
 // quantities are a zero trade with zero fee and zero units.
 struct PricedLeg {
-    double actual_cny = 0.0;
-    double model_cny = 0.0;
+    double actual = 0.0;
+    double model = 0.0;
     std::array<double, 4> components{};
     std::array<exact::cpp_int, 4> units{};
 };

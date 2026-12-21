@@ -85,7 +85,7 @@ void require_finite_result(double value, const char* name) {
 
 }  // namespace
 
-EvaluationResult evaluate(
+void validate_shares(
     const input::SolverInputV1& solver_input,
     const std::vector<std::int64_t>& target_q) {
     const std::size_t n = solver_input.n;
@@ -95,8 +95,6 @@ EvaluationResult evaluate(
 
     // Validate the whole target share vector and direction/rule bounds before
     // evaluating any objective term.
-    std::vector<std::int64_t> buy(n, 0);
-    std::vector<std::int64_t> sell(n, 0);
     for (std::size_t index = 0; index < n; ++index) {
         const std::int64_t target = target_q[index];
         if (target < 0) {
@@ -114,7 +112,6 @@ EvaluationResult evaluate(
                 throw std::invalid_argument(
                     "q implies an illegal buy for asset " + std::to_string(index));
             }
-            buy[index] = leg;
         } else {
             const std::int64_t leg = prior - target;
             if (leg > solver_input.sellable[index] ||
@@ -127,7 +124,23 @@ EvaluationResult evaluate(
                 throw std::invalid_argument(
                     "q implies an illegal sell for asset " + std::to_string(index));
             }
-            sell[index] = leg;
+        }
+    }
+}
+
+EvaluationResult evaluate(
+    const input::SolverInputV1& solver_input,
+    const std::vector<std::int64_t>& target_q) {
+    validate_shares(solver_input, target_q);
+    const std::size_t n = solver_input.n;
+    std::vector<std::int64_t> buy(n, 0);
+    std::vector<std::int64_t> sell(n, 0);
+    for (std::size_t index = 0; index < n; ++index) {
+        const auto delta = target_q[index] - solver_input.qprior[index];
+        if (delta >= 0) {
+            buy[index] = delta;
+        } else {
+            sell[index] = -delta;
         }
     }
 
@@ -143,7 +156,7 @@ EvaluationResult evaluate(
     result.w.assign(n, 0.0);
     result.g.assign(solver_input.k, 0.0);
 
-    const double notional = solver_input.planning_notional_cny;
+    const double notional = solver_input.planning_notional;
     for (std::size_t index = 0; index < n; ++index) {
         result.w[index] =
             (solver_input.price[index] * static_cast<double>(target_q[index])) /
@@ -194,7 +207,7 @@ EvaluationResult evaluate(
         fees::evaluate_fees(solver_input.fee_model, buy, sell);
     result.has_exact_units = fee_evaluation.has_units;
     result.exact_fee_units = std::move(fee_evaluation.exact_units);
-    result.actual_fee_breakdown_cny =
+    result.actual_fee_breakdown =
         std::move(fee_evaluation.actual_components);
     const double actual_fee = fee_evaluation.actual_total;
     const double model_fee = fee_evaluation.model_total;
@@ -227,14 +240,14 @@ EvaluationResult evaluate(
     require_finite_result(systematic, "systematic_variance");
     require_finite_result(idiosyncratic, "idiosyncratic_variance");
     require_finite_result(risk, "risk_variance");
-    require_finite_result(model_fee, "model_fee_total_cny");
-    require_finite_result(actual_fee, "actual_fee_total_cny");
-    require_finite_result(gross_buy, "gross_buy_notional_cny");
-    require_finite_result(gross_sell, "gross_sell_notional_cny");
-    require_finite_result(gross_traded, "gross_traded_notional_cny");
+    require_finite_result(model_fee, "model_fee_total");
+    require_finite_result(actual_fee, "actual_fee_total");
+    require_finite_result(gross_buy, "gross_buy_notional");
+    require_finite_result(gross_sell, "gross_sell_notional");
+    require_finite_result(gross_traded, "gross_traded_notional");
     require_finite_result(turnover, "turnover");
-    require_finite_result(net_cash, "net_cash_required_cny");
-    require_finite_result(market_value, "market_value_cny");
+    require_finite_result(net_cash, "net_cash_required");
+    require_finite_result(market_value, "market_value");
     require_finite_result(objective_model, "objective_model");
     require_finite_result(objective_exact, "objective_exact_fees");
 
@@ -242,14 +255,14 @@ EvaluationResult evaluate(
     result.systematic_variance = systematic;
     result.idiosyncratic_variance = idiosyncratic;
     result.risk_variance = risk;
-    result.model_fee_total_cny = model_fee;
-    result.actual_fee_total_cny = actual_fee;
-    result.gross_buy_notional_cny = gross_buy;
-    result.gross_sell_notional_cny = gross_sell;
-    result.gross_traded_notional_cny = gross_traded;
+    result.model_fee_total = model_fee;
+    result.actual_fee_total = actual_fee;
+    result.gross_buy_notional = gross_buy;
+    result.gross_sell_notional = gross_sell;
+    result.gross_traded_notional = gross_traded;
     result.turnover = turnover;
-    result.net_cash_required_cny = net_cash;
-    result.market_value_cny = market_value;
+    result.net_cash_required = net_cash;
+    result.market_value = market_value;
     result.objective_model = objective_model;
     result.objective_exact_fees = objective_exact;
     result.native_objective = objective_model;

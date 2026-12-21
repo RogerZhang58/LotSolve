@@ -86,31 +86,31 @@ FeeModel build_fee_model(
     }
     const RoundingMode rounding = parse_rounding_mode(spec.rounding_mode);
 
-    require_non_negative(spec.minimum_commission_cny, "minimum_commission_cny");
+    require_non_negative(spec.minimum_commission, "minimum_commission");
     require_non_negative(spec.commission_rate, "commission_rate");
     require_non_negative(spec.sell_tax_rate, "sell_tax_rate");
     require_non_negative(spec.buy_other_rate, "buy_other_rate");
     require_non_negative(spec.sell_other_rate, "sell_other_rate");
     require_non_negative(spec.buy_slippage_rate, "buy_slippage_rate");
     require_non_negative(spec.sell_slippage_rate, "sell_slippage_rate");
-    require_non_negative(spec.rounding_unit_cny, "rounding_unit_cny");
+    require_non_negative(spec.rounding_unit, "rounding_unit");
     if (mode == FeeMode::Exact) {
-        require_positive(spec.rounding_unit_cny, "rounding_unit_cny");
+        require_positive(spec.rounding_unit, "rounding_unit");
     }
 
     FeeModel model;
     model.mode = mode;
     model.rounding = rounding;
-    model.unit = spec.rounding_unit_cny;
-    model.unit_positive = !exact::is_zero(spec.rounding_unit_cny);
-    model.unit_double = exact::to_double(spec.rounding_unit_cny, "rounding_unit_cny");
-    model.minimum_commission = spec.minimum_commission_cny;
+    model.unit = spec.rounding_unit;
+    model.unit_positive = !exact::is_zero(spec.rounding_unit);
+    model.unit_double = exact::to_double(spec.rounding_unit, "rounding_unit");
+    model.minimum_commission = spec.minimum_commission;
     model.securities.reserve(prices.size());
 
     const exact::Decimal zero{cpp_int{0}, 0};
     const exact::Decimal commission_active =
         (exact::is_zero(spec.commission_rate) &&
-         exact::is_zero(spec.minimum_commission_cny))
+         exact::is_zero(spec.minimum_commission))
             ? zero
             : exact::Decimal{cpp_int{1}, 0};
     const exact::Decimal sell_tax_active =
@@ -165,7 +165,7 @@ FeeModel build_fee_model(
                 }
             }
             security.minimum_over_unit =
-                exact::ratio(spec.minimum_commission_cny, model.unit);
+                exact::ratio(spec.minimum_commission, model.unit);
         }
         model.securities.push_back(std::move(security));
     }
@@ -236,7 +236,7 @@ PricedLeg price_leg(
         ((component_values[0] + component_values[1]) +
          component_values[2]) +
         component_values[3];
-    result.actual_cny = leg_actual;
+    result.actual = leg_actual;
 
     double leg_model = leg_actual;
     if (model.mode == FeeMode::ConservativeUpperBound) {
@@ -245,14 +245,14 @@ PricedLeg price_leg(
                 exact::add(raw_components[0], raw_components[1]),
                 raw_components[2]),
             raw_components[3]);
-        const double raw_total_cny =
+        const double raw_total_display =
             exact::to_double(raw_total, "model fee total");
         const double allowance =
             model.unit_double *
             static_cast<double>(security.active_components[side]);
-        leg_model = raw_total_cny + allowance;
+        leg_model = raw_total_display + allowance;
     }
-    result.model_cny = leg_model;
+    result.model = leg_model;
     return result;
 }
 
@@ -290,8 +290,8 @@ FeeEvaluation evaluate_fees(
                         leg.units[component];
                 }
             }
-            result.actual_total += leg.actual_cny;
-            result.model_total += leg.model_cny;
+            result.actual_total += leg.actual;
+            result.model_total += leg.model;
         }
     }
     return result;

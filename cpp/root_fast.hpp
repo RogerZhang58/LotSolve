@@ -3,13 +3,13 @@
 #include <chrono>
 #include <optional>
 
-#include "evaluate.hpp"
+#include "input.hpp"
 
 namespace lotsolve::root_fast {
 
 struct RootRunResult {
     bool has_incumbent = false;
-    std::optional<evaluate::EvaluationResult> solution;
+    std::optional<std::vector<std::int64_t>> solution;
     boost::multiprecision::cpp_rational objective;
     bool has_tangent = false;
     std::vector<double> tangent_v;

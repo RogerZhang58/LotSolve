@@ -12,8 +12,8 @@ namespace lotsolve::input {
 struct RawFeeSpecV1 {
     std::string aggregation;
     std::string rounding_mode;
-    std::string rounding_unit_cny;
-    std::string minimum_commission_cny;
+    std::string rounding_unit;
+    std::string minimum_commission;
     std::string commission_rate;
     std::string sell_tax_rate;
     std::string buy_other_rate;
@@ -28,7 +28,6 @@ struct RawSolverInputV1 {
     std::int64_t schema_version = 0;
     std::string proof_model_id;
     std::vector<double> alpha_eff;
-    std::vector<std::uint8_t> alpha_omitted;
     std::vector<double> B;
     std::vector<double> F_used;
     std::vector<double> d_used;
@@ -45,14 +44,14 @@ struct RawSolverInputV1 {
     std::vector<std::uint8_t> buy_allowed;
     std::vector<std::uint8_t> sell_allowed;
     std::vector<std::uint8_t> odd_lot_sell_allowed;
-    double planning_notional_cny = 0.0;
-    double allowed_under_cny = 0.0;
-    double allowed_over_cny = 0.0;
+    double planning_notional = 0.0;
+    double allowed_under = 0.0;
+    double allowed_over = 0.0;
     double lambda_risk = 0.0;
     double eta_turnover = 0.0;
-    std::string planning_notional_cny_decimal;
-    std::string allowed_under_cny_decimal;
-    std::string allowed_over_cny_decimal;
+    std::string planning_notional_decimal;
+    std::string allowed_under_decimal;
+    std::string allowed_over_decimal;
     bool has_hard_variance_cap = false;
     double hard_variance_cap = 0.0;
     std::string fee_mode;
@@ -70,7 +69,6 @@ struct SolverInputV1 {
     std::size_t k = 0;
 
     std::vector<double> alpha_eff;
-    std::vector<std::uint8_t> alpha_omitted;
     std::vector<double> B;
     std::vector<double> F_used;
     std::vector<double> d_used;
@@ -90,14 +88,14 @@ struct SolverInputV1 {
     std::vector<std::uint8_t> sell_allowed;
     std::vector<std::uint8_t> odd_lot_sell_allowed;
 
-    double planning_notional_cny = 0.0;
-    double allowed_under_cny = 0.0;
-    double allowed_over_cny = 0.0;
+    double planning_notional = 0.0;
+    double allowed_under = 0.0;
+    double allowed_over = 0.0;
     double lambda_risk = 0.0;
     double eta_turnover = 0.0;
-    exact::Decimal planning_notional_cny_decimal;
-    exact::Decimal allowed_under_cny_decimal;
-    exact::Decimal allowed_over_cny_decimal;
+    exact::Decimal planning_notional_decimal;
+    exact::Decimal allowed_under_decimal;
+    exact::Decimal allowed_over_decimal;
 
     bool has_hard_variance_cap = false;
     double hard_variance_cap = 0.0;

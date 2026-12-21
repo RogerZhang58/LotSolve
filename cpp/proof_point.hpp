@@ -12,7 +12,7 @@ namespace lotsolve::proof {
 
 using boost::multiprecision::cpp_rational;
 
-// Exact per-asset state constants under proof model ashare-decimal-fp64-v1.
+// Exact per-asset state constants under proof model decimal-fp64-v1.
 //
 // Preconditions for exact_state:
 //   * solver_input is an already validated, immutable SolverInputV1 produced
@@ -31,13 +31,13 @@ using boost::multiprecision::cpp_rational;
 // binary64 rational values, never floating intermediates.
 struct ExactState {
     cpp_rational w;              // p_i * q_i / A
-    cpp_rational model_fee_cny;  // C_i^m for the net buy/sell leg vs qprior
+    cpp_rational model_fee;  // C_i^m for the net buy/sell leg vs qprior
     cpp_rational turnover;       // |w_i - w_i^0| (no halving)
     cpp_rational h;              // d_i * w_i^2
     cpp_rational a;              // alpha_i*w_i - fee/A - eta*|w_i-w_i^0|
 };
 
-// Exact point recomputation for proof model ashare-decimal-fp64-v1.
+// Exact point recomputation for proof model decimal-fp64-v1.
 //
 // evaluate_point first invokes evaluate::evaluate solely as the share-legality
 // precondition.  Any exception from that owner (wrong shape, negative or
@@ -58,8 +58,8 @@ struct ExactState {
 // a feasible lower bound.  No status, published-double rounding, or optimality
 // claim is produced.
 struct PointEvaluation {
-    cpp_rational market_value_cny;
-    cpp_rational model_fee_cny;
+    cpp_rational market_value;
+    cpp_rational model_fee;
     cpp_rational turnover;
     std::vector<cpp_rational> g;  // original-factor exposure B^T w
     cpp_rational variance;        // g^T F_used g + sum h
