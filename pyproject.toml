@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "lotsolve"
-version = "0.1.1"
+version = "0.1.2"
 description = "Integer-share portfolio rebalancing with lot sizes, fees and factor risk"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -21,7 +21,7 @@ install.components = ["Python"]
 sdist.include = [
     "/CMakeLists.txt", "/pyproject.toml", "/.gitignore",
     "/LICENSE", "/NOTICE", "/THIRD_PARTY_NOTICES.txt",
-    "/README.md", "/README.zh-CN.md",
+    "/README.md", "/README.zh-CN.md", "/TODO.md",
     "/bindings/python.cpp", "/cmake/LotSolveConfig.cmake.in",
     "/cpp/*.cpp", "/cpp/*.hpp", "/src/lotsolve.cpp",
     "/include/lotsolve/lotsolve.hpp",
