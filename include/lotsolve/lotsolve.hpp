@@ -63,6 +63,7 @@ struct Options {
     double time_limit_seconds = 2;
     std::size_t iterations = 80;  // Clamped to the native maximum of 80.
     std::uint64_t max_states = 5'000'000;
+    bool warm_start_old_holdings = true;
 };
 
 struct Fraction {
@@ -95,6 +96,10 @@ struct Result {
     std::uint64_t search_states = 0;
     std::uint64_t proof_states = 0;
     std::string proof_method;
+    bool warm_start_used = false;
+    std::optional<double> first_feasible_seconds;
+    std::size_t iterations = 0;
+    bool promoted = false;
 };
 
 // Maximizes alpha-weight exposure minus fees/A, risk_penalty times variance,

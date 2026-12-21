@@ -179,6 +179,7 @@ Options read_options(py::handle value) {
     READ_FIELD(time_limit_seconds);
     READ_FIELD(iterations);
     READ_FIELD(max_states);
+    READ_FIELD(warm_start_old_holdings);
     fields.check_unknown();
     return data;
 }
@@ -216,6 +217,10 @@ py::dict to_dict(const Result& result) {
     WRITE_FIELD(search_states);
     WRITE_FIELD(proof_states);
     WRITE_FIELD(proof_method);
+    WRITE_FIELD(warm_start_used);
+    WRITE_FIELD(first_feasible_seconds);
+    WRITE_FIELD(iterations);
+    WRITE_FIELD(promoted);
 #undef WRITE_FIELD
     data["exact_market_value"] = fraction(result.exact_market_value);
     data["exact_fee"] = fraction(result.exact_fee);

@@ -20,7 +20,7 @@ For example, a minimal JSON request is:
 }
 ```
 
-Use finite numbers, integer share counts, actual booleans for flags and **strings** for fee amounts and rates. Unknown keys are errors. An invalid request is distinct from a valid solve without a portfolio. The CLI reports input errors on standard error with a nonzero exit status. A successful process exit only means the call completed: inspect the result flags.
+Use finite numbers, integer share counts, actual booleans for flags and **strings** for fee amounts and rates. Unknown keys and duplicate JSON keys are errors. An invalid request is distinct from a valid solve without a portfolio. The CLI reports input errors on standard error with a nonzero exit status. A successful process exit only means the call completed: inspect the result flags.
 
 ## Problem
 
@@ -65,6 +65,11 @@ Counts are nonnegative and limited to 2⁵³−1, including reachable holdings. 
 | `time_limit_seconds` | 2 | Nonnegative cooperative time budget from entry to the C++ solver, including input preparation, search, certification and audit. Excludes JSON, Python binding conversions and caller I/O. Zero requests immediate expiry. |
 | `iterations` | 80 | Nonnegative search iteration limit, clamped to 80. This is not the number of proofs or legal portfolios. |
 | `max_states` | 5000000 | Positive capacity for the sum of per-asset state counts, **not** the size of their Cartesian product. Exceeding capacity can raise an error; no smaller domain is silently substituted. |
+| `warm_start_old_holdings` | true | Use the current holdings as a search seed if they satisfy the current constraints. Set to false to skip this seed. Current holdings still determine legal trades, fees and turnover. Python and JSON require a boolean. |
+
+The cooperative deadline applies in both modes. If it prevents the independent
+audit from running, the solve can return without a checked portfolio even after
+search has observed a feasible candidate.
 
 ## Result
 
@@ -73,5 +78,10 @@ Counts are nonnegative and limited to 2⁵³−1, including reachable holdings. 
 3. `upper_bound` is optional. When both endpoints exist, `gap` is the absolute difference `upper_bound - objective` in score units. Missing optional values are `std::nullopt`, Python `None` or JSON `null`.
 4. `exact_market_value`, `exact_fee`, `exact_objective`, `exact_upper_bound` and `exact_gap` hold fractions with decimal string fields `numerator` and `denominator`. These are authoritative; floating-point fields are for display. In Python, use `fractions.Fraction(int(f["numerator"]), int(f["denominator"]))` for an available fraction `f`.
 5. Diagnostics: `elapsed_seconds`, `search_seconds`, `certificate_seconds`, `search_states`, `proof_states`, `proof_method`. Times are not additive: the overall clock also covers preparation and checks. The method name is diagnostic, not an optimality test.
+
+- `warm_start_used` is true when search accepted the current holdings as a feasible seed.
+- `first_feasible_seconds` measures time from entry to the C++ solver to the first feasible candidate observed by search. It is optional and can be present even when the solve returns without an audited solution.
+- `iterations` counts completed search iterations.
+- `promoted` is true when the solver independently audited and adopted a strictly better candidate from the certificate phase.
 
 Invalid data may cause a C++ exception or a Python error. A deadline can stop processing before all input checks. Do not use a time-limited solve as an input validator.

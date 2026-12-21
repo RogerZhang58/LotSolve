@@ -38,6 +38,8 @@ RootRunResult run_root(const input::SolverInputV1&, std::uint64_t,
     }
     RootRunResult result;
     result.has_tangent = true;
+    result.first_feasible_seconds = 0.125;
+    result.iterations = 3;
     return result;
 }
 }
@@ -64,10 +66,17 @@ int main() {
     const auto expired = lotsolve::solve(problem, options);
     assert(search_calls == 1 && certificate_calls == 0);
     assert(expired.timed_out && !expired.has_solution && !expired.optimal);
-    assert(!warm_start_used);
+    assert(warm_start_used);
+    assert(!expired.warm_start_used && !expired.promoted);
+    assert(expired.first_feasible_seconds == 0.125 && expired.iterations == 3);
 
     expire_in_search = false;
     const auto on_time = lotsolve::solve(problem, options);
     assert(search_calls == 2 && certificate_calls == 1);
-    assert(!on_time.timed_out && !warm_start_used);
+    assert(!on_time.timed_out && warm_start_used);
+
+    options.warm_start_old_holdings = false;
+    const auto cold = lotsolve::solve(problem, options);
+    assert(search_calls == 3 && certificate_calls == 2);
+    assert(!cold.timed_out && !warm_start_used && !cold.warm_start_used);
 }

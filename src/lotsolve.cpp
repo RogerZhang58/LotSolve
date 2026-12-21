@@ -132,16 +132,23 @@ Result solve(const Problem& problem, const Options& options) {
     }
 
     const auto search_start = Clock::now();
-    const double search_budget = remaining();
+    const double search_offset = std::chrono::duration<double>(search_start - start).count();
+    const double search_budget = options.time_limit_seconds - search_offset;
     if (search_budget <= 0) {
         return finish();
     }
     const double reserve = std::min(3.0, 0.25 * search_budget);
     auto search = root_fast::run_root(input, options.max_states, options.iterations,
-                                     false, search_start, search_budget - reserve);
+                                     options.warm_start_old_holdings, search_start,
+                                     search_budget - reserve);
     result.search_seconds = search.elapsed_seconds;
     result.search_states = search.states;
     result.search_timed_out = search.timed_out;
+    result.warm_start_used = search.warm_start_used;
+    result.iterations = search.iterations;
+    if (search.first_feasible_seconds) {
+        result.first_feasible_seconds = search_offset + *search.first_feasible_seconds;
+    }
 
     root_cert::CertifyRequest request;
     request.has_q = search.solution.has_value();
@@ -167,7 +174,7 @@ Result solve(const Problem& problem, const Options& options) {
     result.certificate_timed_out = cert.timed_out;
     std::optional<cpp_rational> upper;
     if (cert.has_upper) {
-        upper = cpp_rational(cert.upper_num) / cert.upper_den;
+        upper = cpp_rational(cert.upper_num, cert.upper_den);
         result.exact_upper_bound = fraction(*upper);
         result.upper_bound = upper->convert_to<double>();
         result.proof_method = cert.stats.method;
@@ -175,18 +182,19 @@ Result solve(const Problem& problem, const Options& options) {
 
     if (request.has_q && remaining() > 0) {
         if (cert.point_completed &&
-            (!cert.feasible || cpp_rational(cert.objective_num) / cert.objective_den != search.objective)) {
+            (!cert.feasible || cpp_rational(cert.objective_num, cert.objective_den) != search.objective)) {
             throw std::logic_error("exact search and certificate objectives disagree");
         }
         auto point = audit(input, request.q, search.objective, upper);
         result.shares = std::move(request.q);
         if (cert.has_upper && !cert.stats.better_q.empty() && remaining() > 0) {
-            const cpp_rational better = cpp_rational(cert.better_objective) / cert.upper_den;
+            const cpp_rational better = cpp_rational(cert.better_objective, cert.upper_den);
             if (better <= point.objective_model) {
                 throw std::logic_error("certificate challenger did not improve objective");
             }
             point = audit(input, cert.stats.better_q, better, upper);
             result.shares = cert.stats.better_q;
+            result.promoted = true;
         }
         result.has_solution = true;
         result.market_value = point.market_value_cny.convert_to<double>();

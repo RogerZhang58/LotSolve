@@ -1439,7 +1439,7 @@ class RootSearch {
             // The linear terms scale by A^2 D^4. The variance scales by
             // A^2 D^3, and lambda contributes the fourth factor of D.
             const Big denominator = model_.A * model_.A * model_.D4;
-            result.objective = Rat(incumbent_.J) / denominator;
+            result.objective = Rat(incumbent_.J, denominator);
         }
         result.has_tangent = has_best_tangent_;
         result.tangent_v = best_tangent_v_;

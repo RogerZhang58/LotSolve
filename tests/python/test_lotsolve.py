@@ -3,6 +3,8 @@ import subprocess
 import sys
 import unittest
 from importlib.util import find_spec
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 def switch_problem():
@@ -109,6 +111,56 @@ class LotSolveTests(unittest.TestCase):
         self.assertIs(capped["has_solution"], False)
         self.assertIs(capped["optimal"], False)
 
+    def test_infeasible_prior_is_not_used(self):
+        result = self.solver()(dict(risk_problem(), variance_cap=0))
+        self.assertIs(result["warm_start_used"], False)
+        self.assertIsNone(result["first_feasible_seconds"])
+        self.assertIs(result["promoted"], False)
+
+    def test_cold_start_preserves_trading_constraints_and_fees(self):
+        result = self.solver()(switch_problem(), {"warm_start_old_holdings": False})
+        self.assertIs(result["warm_start_used"], False)
+        self.assertEqual(result["shares"], [10, 0])
+        self.assert_fraction(result, "exact_fee", "1", "5")
+        self.assert_fraction(result, "exact_objective", "23", "200")
+        self.assertIsInstance(result["iterations"], int)
+        self.assertGreaterEqual(result["first_feasible_seconds"], 0)
+        self.assertLessEqual(result["first_feasible_seconds"], result["elapsed_seconds"])
+
+    def test_api_example_zero_objective(self):
+        problem = {
+            "planning_notional": 20,
+            "assets": [{"price": 2, "max_net_buy": 10, "buy_increment": 5}],
+        }
+        result = self.solver()(problem)
+        self.assertTrue(result["optimal"])
+        self.assertEqual(result["shares"], [10])
+        for key in ("exact_objective", "exact_upper_bound", "exact_gap"):
+            self.assert_fraction(result, key, "0", "1")
+
+    def test_prior_is_only_feasible_under_cap(self):
+        problem = {
+            "planning_notional": 2,
+            "variance_cap": 0.01,
+            "assets": [
+                {"price": 2, "effective_alpha": 0.125,
+                 "specific_variance": 0.25, "max_net_buy": 1},
+                {"price": 1, "current_shares": 1, "sellable_shares": 1},
+                {"price": 1, "current_shares": 1, "sellable_shares": 1},
+            ],
+        }
+        result = self.solver()(problem)
+        self.assertTrue(result["has_solution"])
+        self.assertEqual(result["shares"], [0, 1, 1])
+        self.assert_fraction(result, "exact_objective", "0", "1")
+        self.assertIs(result["warm_start_used"], True)
+        warm = self.solver()(problem, {"warm_start_old_holdings": True, "iterations": 0})
+        self.assertEqual(warm["shares"], [0, 1, 1])
+        self.assertIs(warm["warm_start_used"], True)
+        self.assertEqual(warm["iterations"], 0)
+        self.assertGreaterEqual(warm["first_feasible_seconds"], 0)
+        self.assertLessEqual(warm["first_feasible_seconds"], warm["elapsed_seconds"])
+
     def test_deadline(self):
         result = self.solver()(risk_problem(), {"time_limit_seconds": 0})
         self.assertIs(result["timed_out"], True)
@@ -116,6 +168,16 @@ class LotSolveTests(unittest.TestCase):
         self.assertIs(result["optimal"], False)
         self.assertIsNone(result["gap"])
         self.assertIsNone(result["exact_gap"])
+        self.assertIs(result["warm_start_used"], False)
+        self.assertIsNone(result["first_feasible_seconds"])
+        self.assertEqual(result["iterations"], 0)
+        self.assertIs(result["promoted"], False)
+
+    def test_warm_start_requires_bool(self):
+        solve = self.solver()
+        for value in (0, 1, "false", None):
+            with self.subTest(value=value), self.assertRaisesRegex(TypeError, "must be a bool"):
+                solve(switch_problem(), {"warm_start_old_holdings": value})
 
     def test_bad_fields(self):
         solve = self.solver()
@@ -179,3 +241,23 @@ class LotSolveTests(unittest.TestCase):
                 self.assertNotEqual(failed.returncode, 0)
                 self.assertEqual(failed.stdout, "")
                 self.assertIn("lotsolve:", failed.stderr)
+
+    def test_cli_duplicate_fields(self):
+        command = [sys.executable, "-I", "-B", "-m", "lotsolve"]
+        request = json.dumps({"problem": switch_problem()})
+        duplicates = (
+            request.replace('"price": 2', '"price": 3, "price": 2', 1),
+            request.replace('"problem":', '"problem": {}, "problem":', 1),
+        )
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "request.json"
+            for duplicate in duplicates:
+                path.write_text(duplicate, encoding="utf-8")
+                for args, stdin in ((command, duplicate), ([*command, str(path)], None)):
+                    with self.subTest(duplicate=duplicate, from_file=stdin is None):
+                        failed = subprocess.run(
+                            args, input=stdin, text=True, capture_output=True, check=False
+                        )
+                        self.assertNotEqual(failed.returncode, 0)
+                        self.assertEqual(failed.stdout, "")
+                        self.assertIn("duplicate JSON field", failed.stderr)

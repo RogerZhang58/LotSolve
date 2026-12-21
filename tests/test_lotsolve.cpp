@@ -39,7 +39,10 @@ int main() {
         result.exact_fee != lotsolve::Fraction{"1", "5"} ||
         result.exact_market_value != lotsolve::Fraction{"6", "1"} ||
         result.exact_objective != lotsolve::Fraction{"959", "1800"} ||
-        result.exact_objective != result.exact_upper_bound || result.proof_states != 8) {
+        result.exact_objective != result.exact_upper_bound || result.proof_states != 8 ||
+        result.warm_start_used || !result.first_feasible_seconds ||
+        *result.first_feasible_seconds < 0 ||
+        *result.first_feasible_seconds > result.elapsed_seconds) {
         throw std::runtime_error("unexpected exact solution or proof");
     }
 
