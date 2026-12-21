@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "lotsolve"
-version = "0.1.0"
+version = "0.1.1"
 description = "Integer-share portfolio rebalancing with lot sizes, fees and factor risk"
 readme = "README.md"
 requires-python = ">=3.9"

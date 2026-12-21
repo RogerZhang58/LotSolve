@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(LotSolve VERSION 0.1.0 LANGUAGES CXX)
+project(LotSolve VERSION 0.1.1 LANGUAGES CXX)
 
 include(CTest)
 include(GNUInstallDirs)
